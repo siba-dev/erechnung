@@ -1,0 +1,23 @@
+{
+  "name": "erechnung-viewer",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Zeigt XRechnungen (UBL und CII) im Browser an",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node test/kosit-compare.ts",
+    "test:fuzz": "node test/kosit-fuzz.ts",
+    "check": "tsc"
+  },
+  "devDependencies": {
+    "@tradik/xslt3": "1.0.1",
+    "@types/node": "24.19.2",
+    "@xmldom/xmldom": "0.9.12",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "vite-plugin-singlefile": "2.3.4"
+  }
+}
