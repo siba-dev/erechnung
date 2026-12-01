@@ -20,7 +20,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       # Pages serves index.html at the site root
       - run: mkdir pages && cp dist/erechnung.html pages/index.html
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: pages
 
