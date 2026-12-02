@@ -24,7 +24,7 @@ nötig; die Datei funktioniert auch ohne Internet.
 - zeigt Rechnungssteller, Empfänger, Positionen, Steuern, Summen und Zahlungsinformationen
 - IBAN und Verwendungszweck mit einem Klick kopieren
 - eingebettete Anlagen (z. B. PDF) öffnen oder speichern
-- Drucken bzw. als PDF speichern über den Drucken-Knopf
+- PDF-Export unabhängig vom Browser: lesbares PDF oder ZUGFeRD-PDF mit eingebetteter XML (siehe unten)
 - „Alle Angaben“ listet jedes Feld der Rechnung mit seiner Nummer (BT/BG) aus der Norm
 - Oberfläche auf Deutsch oder Englisch, helles oder dunkles Design (oben rechts umschaltbar)
 
@@ -33,6 +33,21 @@ nötig; die Datei funktioniert auch ohne Internet.
 Der Viewer prüft nicht, ob eine Rechnung formal gültig ist (keine Schematron-Validierung). ZUGFeRD-PDFs
 mit eingebetteter XML werden nicht direkt geöffnet; die XML-Datei muss vorher aus dem PDF gelöst werden.
 
+### PDF-Export
+
+Der Knopf „PDF“ oben rechts erzeugt das PDF selbst, ohne Druckdialog und ohne Bibliothek. Es sieht deshalb
+in jedem Browser gleich aus (A4, Seitenzahlen, Tabellenkopf auf jeder Seite). Er ersetzt den früheren
+Drucken-Knopf; Drucken über den Browser (Strg+P) funktioniert weiterhin. Zwei Varianten:
+
+- **PDF**: die lesbare Rechnung.
+- **ZUGFeRD-PDF**: zusätzlich die Original-XML als `xrechnung.xml` eingebettet (ZUGFeRD 2, Profil XRECHNUNG),
+  dazu die Anlagen der Rechnung. Nur für CII-Rechnungen; UBL müsste erst umgewandelt werden.
+
+Beide sind PDF/A-3b (geprüft mit dem Mustang-Validator, der veraPDF enthält). Die eingebettete Schrift ist eine
+Teilmenge von Liberation Sans (SIL OFL 1.1, siehe `src/pdf/fonts/OFL.txt`) mit dem westeuropäischen Zeichensatz
+(Windows-1252). Andere Zeichen, etwa „ł“ oder „č“, erscheinen im PDF als „?“; der Viewer weist dann darauf hin.
+In der Claude-Artefakt-Ansicht fehlt der Knopf, weil Downloads dort gesperrt sind.
+
 ## Entwicklung
 
 Voraussetzung: Node.js 26 (z. B. über [mise](https://mise.jdx.dev/), siehe `mise.toml`).
@@ -40,10 +55,11 @@ Voraussetzung: Node.js 26 (z. B. über [mise](https://mise.jdx.dev/), siehe `mis
 ```sh
 npm install
 npm run dev        # Entwicklung: http://localhost:5173/erechnung.html, lädt bei Änderungen neu
-npm run build      # ergibt dist/erechnung.html (eine Datei, ~140 KB, per Doppelklick öffnen)
+npm run build      # ergibt dist/erechnung.html (eine Datei, ~250 KB, per Doppelklick öffnen)
 npm run check      # Typprüfung mit tsc (src/ und test/; Vite selbst prüft keine Typen)
 npm test           # eigene Parser gegen die KoSIT-Stylesheets, über alle Testrechnungen in spec/
 npm run test:fuzz  # dasselbe mit zufällig veränderten Testrechnungen (Anzahl als Argument, Standard 3000)
+npm run test:pdf   # PDF-Export für alle Testrechnungen (Struktur, Reproduzierbarkeit, eingebettete XML; Text mit pdftotext)
 ```
 
 ### Aufbau
@@ -54,8 +70,10 @@ npm run test:fuzz  # dasselbe mit zufällig veränderten Testrechnungen (Anzahl 
 | `src/xr/dom.ts` | Pfad-Suche, Datumsumwandlung, Aufbau des Modells |
 | `src/erechnung.html` | Seitengerüst und Gestaltung (CSS) |
 | `src/viewer.ts` | Dateiauswahl und Darstellung des Modells |
+| `src/format.ts` | Texte (Deutsch/Englisch) und Formatierung, gemeinsam für Ansicht und PDF |
+| `src/pdf/` | PDF-Export: `writer.ts` (PDF-Objekte, Schrift, Anhänge), `layout.ts` (A4-Satz), `zugferd.ts` (XMP-Metadaten), `fonts/` (erzeugt mit `scripts/make-fonts.py` aus `scripts/fonts/`) |
 | `spec/` | Originalpakete der KoSIT: XSD, Prüfregeln, Darstellung, Testsuiten, Vorversion 4.0 |
-| `test/` | Vergleich mit den KoSIT-Stylesheets (laufen dort mit `@tradik/xslt3`, nur im Test) |
+| `test/` | Vergleich mit den KoSIT-Stylesheets (laufen dort mit `@tradik/xslt3`, nur im Test) und Prüfung des PDF-Exports |
 
 Die Parser bilden die Zuordnung der offiziellen KoSIT-Stylesheets (`spec/…-visualization-…/xsl/`,
 XRechnung 3.0.2) nach. Der Test prüft, dass das Modell für jede Testrechnung Feld für Feld und in
@@ -78,7 +96,7 @@ wird erst beim Aufklappen gebaut. Richtwerte (Chromium): 1.000 Positionen 0,6 s,
 Neue Pakete nach `spec/` legen und `npm test` laufen lassen. Abweichungen zeigen, wo die Parser
 angepasst werden müssen; `SUPPORTED_VERSION` in `src/xr/index.ts` danach erhöhen.
 
-Code und Kommentare sind englisch. Die Oberfläche gibt es auf Deutsch und Englisch (Texte in `src/viewer.ts`, `de`/`en`;
+Code und Kommentare sind englisch. Die Oberfläche gibt es auf Deutsch und Englisch (Texte in `src/format.ts`, `de`/`en`;
 `npm run check` meldet fehlende englische Texte). Sprache und helles/dunkles Design (anfangs wie im System) lassen sich oben rechts
 umschalten und werden im Browser gespeichert.
 

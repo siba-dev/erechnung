@@ -48,6 +48,19 @@
   .bar .file { color: var(--muted); font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .bar .spacer { flex: 1; }
 
+  /* PDF menu */
+  .pdf-wrap { position: relative; }
+  #pdf[aria-busy="true"] svg { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; display: grid; gap: .15rem; min-width: 15.5rem; padding: .3rem;
+    background: var(--paper); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgb(15 40 36 / .14); }
+  .menu button { border: 0; background: transparent; width: 100%; text-align: left; padding: .55rem .7rem; border-radius: 8px;
+    display: flex; flex-direction: column; align-items: flex-start; gap: .05rem; }
+  .menu button:hover:not(:disabled), .menu button:focus-visible { background: var(--soft); }
+  .menu button:disabled { opacity: .55; cursor: not-allowed; }
+  .menu b { font-weight: 600; }
+  .menu small { color: var(--muted); font-size: .8rem; }
+
   body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
   main { max-width: 1040px; margin: 0 auto; padding-block: 1.5rem 4rem; padding-left: var(--gutter-l); padding-right: var(--gutter-r); }
 
@@ -60,6 +73,9 @@
   .drop small { display: block; margin-top: 1.5rem; color: var(--faint); }
   .notice { margin: 0 0 1rem; padding: .9rem 1rem; border-radius: 12px; background: var(--warn-soft); color: var(--ink); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); font-size: .92rem; }
   .chip.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+  .chip.warn.icon::before { content: ""; display: inline-block; width: 1.1em; height: 1.1em; margin-right: .35em; vertical-align: -.2em; background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2 1 21h22L12 2zm-1 7h2v6h-2zm0 8h2v2h-2z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2 1 21h22L12 2zm-1 7h2v6h-2zm0 8h2v2h-2z'/%3E%3C/svg%3E") center / contain no-repeat; }
   .hint { color: var(--muted); font-size: .9rem; margin: 0 0 .75rem; }
   .error { margin: 0 0 1rem; padding: .9rem 1rem; border-radius: 12px; background: var(--danger-soft); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent); }
 
@@ -155,6 +171,8 @@
     .sec, .head { padding: 1.25rem; }
     .bar { padding: .6rem 1rem; gap: .5rem; }
     .bar .file { display: none; }
+    .bar .icon-btn { padding: .45rem; }
+    #pdf[aria-busy="true"] #pdf-label { display: none; } /* the long "creating" text does not fit; the pulsing icon shows it */
     .table-wrap { margin: 0 -1.25rem; padding: 0 1.25rem; }
     .due { text-align: left; margin-left: 0; }
     table.lines thead { display: none; }
@@ -165,6 +183,7 @@
     .lines td.amount { font-weight: 600; }
     .tree .leaf { grid-template-columns: 1fr; gap: 0; }
   }
+  @media (max-width: 380px) { .brand-name { display: none; } } /* very narrow phones: logo only, all buttons stay visible */
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   @media print {
     /* always print the light palette; :root:root:is(…) matches every root with higher specificity (0,3,0) than the dark-mode rules */
@@ -190,7 +209,7 @@
 <header class="bar">
   <div class="brand">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
-    E-Rechnung
+    <span class="brand-name">E-Rechnung</span>
   </div>
   <span class="file" id="fname"></span>
   <span class="spacer"></span>
@@ -202,9 +221,16 @@
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
     <span id="lang-code"></span>
   </button>
-  <button class="icon-btn" id="print" type="button" hidden>
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-  </button>
+  <div class="pdf-wrap" id="pdf-wrap" hidden>
+    <button class="icon-btn" id="pdf" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="pdf-menu">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+      <span id="pdf-label"></span>
+    </button>
+    <div class="menu" id="pdf-menu" role="menu" hidden>
+      <button type="button" role="menuitem" id="pdf-visual"><b></b><small></small></button>
+      <button type="button" role="menuitem" id="pdf-zugferd"><b></b><small></small></button>
+    </div>
+  </div>
   <button class="btn-primary icon-btn" id="open" type="button">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>
   </button>
