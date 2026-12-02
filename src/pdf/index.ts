@@ -25,18 +25,21 @@ export async function createPdf(model: Input, mode: PdfMode, xml: Bytes, now = n
 
   // files to embed
   const files: Embedded[] = [];
+  const embedded = new Map<number, string>(); // attachment index -> file name in the PDF
   if (zugferd) {
     files.push({ name: ZUGFERD_FILE, mime: "text/xml", data: xml, desc: "ZUGFeRD / XRechnung", relation: "Alternative" });
     const used = new Set([ZUGFERD_FILE]);
-    for (const d of kids(inv, "ADDITIONAL_SUPPORTING_DOCUMENTS")) {
+    for (const [index, d] of kids(inv, "ADDITIONAL_SUPPORTING_DOCUMENTS").entries()) {
       const file = one(d, "Attached_document");
       if (!file) continue;
       let data: Bytes;
       try { data = fromBase64(file.textContent ?? ""); } catch { continue; } // damaged attachment: listed, not embedded
       if (!data.length) continue;
       let name = (file.getAttribute("filename") || val(d, "Supporting_document_reference") || t.attachmentName).replace(/[\\/:*?"<>|]/g, "_");
-      for (let i = 2; used.has(name.toLowerCase()); i++) name = name.replace(/(\.[^.]*)?$/, ` (${i})$1`);
+      const base = name;
+      for (let i = 2; used.has(name.toLowerCase()); i++) name = base.replace(/(\.[^.]*)?$/, ` (${i})$1`);
       used.add(name.toLowerCase());
+      embedded.set(index, name);
       files.push({ name, mime: file.getAttribute("mime_code") || "application/octet-stream", data,
         desc: val(d, "Supporting_document_description") || name, relation: "Supplement" });
     }
@@ -44,7 +47,7 @@ export async function createPdf(model: Input, mode: PdfMode, xml: Bytes, now = n
 
   // pages
   const layout = new Layout();
-  const pages = layout.invoice(model, { xmlName: zugferd ? ZUGFERD_FILE : undefined, attachmentsEmbedded: zugferd });
+  const pages = layout.invoice(model, { xmlName: zugferd ? ZUGFERD_FILE : undefined, embedded });
 
   const w = new PdfWriter();
   const d = dates(now);

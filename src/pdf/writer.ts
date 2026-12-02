@@ -14,7 +14,7 @@ const CP1252: Record<number, number> = {
 };
 /** Characters without a WinAnsi glyph that have an obvious substitute. */
 const SUBST: Record<string, string> = {
-  "−": "-", "‐": "-", "‑": "-", "‒": "-", "―": "—", " ": " ", " ": " ",
+  "−": "-", "‐": "-", "‑": "-", "‒": "-", "―": "\x97" /* WinAnsi em dash */, " ": " ", " ": " ",
   " ": " ", " ": " ", " ": " ", " ": " ", "′": "'", "″": "\"", "✓": "", "​": "",
   "­": "", "﻿": "",
 };

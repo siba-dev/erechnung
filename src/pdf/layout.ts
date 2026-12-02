@@ -2,7 +2,7 @@
 // without "All data". Produces one content stream per page (as byte strings) for the writer.
 // Coordinates: x from the left, y from the top of the page (converted to PDF coordinates when drawing).
 import { t, kids, one, val, money, num, pct, date, range, country, iban, unit, address, type MaybeElement } from "../format.ts";
-import { winAnsi } from "./writer.ts";
+import { winAnsi, fromBase64 } from "./writer.ts";
 import { regular, bold } from "./fonts/sans.ts";
 
 export const PAGE = { w: 595.28, h: 841.89 }; // A4 in points
@@ -14,7 +14,7 @@ const hex = (h: string): RGB => [1, 3, 5].map(i => Math.round(parseInt(h.slice(i
 // same palette as the light screen theme (src/erechnung.html)
 const C = {
   ink: hex("#131a19"), muted: hex("#5f6d6a"), faint: hex("#95a29f"), line: hex("#dfe6e4"),
-  soft: hex("#f5f8f7"), accent: hex("#0f766e"), accentSoft: hex("#e3f2ef"),
+  soft: hex("#f5f8f7"), accent: hex("#0f766e"), accentSoft: hex("#e3f2ef"), warn: hex("#b54708"),
 };
 
 type Font = 0 | 1; // 0 = regular (/F1), 1 = bold (/F2)
@@ -22,14 +22,14 @@ const WIDTHS = [regular.widths, bold.widths];
 const n2 = (v: number) => (Math.round(v * 100) / 100).toString();
 
 /** A line of already encoded (WinAnsi) text with its style. */
-interface Ln { s: string; f: Font; size: number; color: RGB; lh: number; dx?: number; top?: number }
+interface Ln { s: string; f: Font; size: number; color: RGB; lh: number; dx?: number; top?: number; warn?: boolean }
 
 export interface Input { inv: Element; syntax: string; src: Document }
 export interface Options {
   /** File name of the embedded XML (ZUGFeRD mode) */
   xmlName?: string;
-  /** Attachments of the invoice are embedded in the PDF */
-  attachmentsEmbedded?: boolean;
+  /** Attachments embedded in the PDF: index among ADDITIONAL_SUPPORTING_DOCUMENTS -> file name in the PDF */
+  embedded?: Map<number, string>;
 }
 
 export class Layout {
@@ -54,7 +54,7 @@ export class Layout {
   /** Encodes and wraps text to a width; explicit line breaks are kept, overlong words are broken. */
   wrap(text: string, f: Font, size: number, width: number): string[] {
     const out: string[] = [];
-    for (const para of this.enc(text.replace(/\r\n?/g, "\n")).split("\n")) {
+    for (const para of text.replace(/\r\n?/g, "\n").split("\n").map(p => this.enc(p))) { // enc() drops "\n"
       let line = "";
       for (const word of para.split(/(?<= )/)) { // keep the space with the word before it
         if (this.width(line + word, f, size) <= width || !line) {
@@ -87,8 +87,21 @@ export class Layout {
   }
   /** Draws lines from y (top of the first line); returns the y below them. */
   draw(lns: Ln[], x: number, y: number, align: "l" | "r" = "l") {
-    for (const l of lns) { y += l.top ?? 0; this.text(l.s, x + (l.dx ?? 0), y + l.size * 0.93, l.f, l.size, l.color, align); y += l.lh; }
+    for (const l of lns) {
+      y += l.top ?? 0;
+      if (l.warn) this.warnIcon(x, y + l.size * 0.93, l.size);
+      this.text(l.s, x + (l.dx ?? 0), y + l.size * 0.93, l.f, l.size, l.color, align);
+      y += l.lh;
+    }
     return y;
+  }
+  /** Warning triangle with "!" sitting on the baseline at x, about as tall as the capitals of `size`. */
+  warnIcon(x: number, base: number, size: number) {
+    const s = size * 1.05, top = base - s * 0.87, bx = PAGE.h - base, ty = PAGE.h - top;
+    this.ops += `${C.warn.join(" ")} rg ${n2(x)} ${n2(bx)} m ${n2(x + s)} ${n2(bx)} l ${n2(x + s / 2)} ${n2(ty)} l h f\n`;
+    const w = s * 0.13;
+    this.rect(x + s / 2 - w / 2, top + s * 0.3, w, s * 0.3, [1, 1, 1]);
+    this.rect(x + s / 2 - w / 2, top + s * 0.67, w, w, [1, 1, 1]);
   }
   rect(x: number, y: number, w: number, h: number, color: RGB) {
     this.ops += `${color.join(" ")} rg ${n2(x)} ${n2(PAGE.h - y - h)} ${n2(w)} ${n2(h)} re f\n`;
@@ -138,14 +151,30 @@ export class Layout {
       this.y += 18;
     }
   }
-  /** Columns of lines side by side; page break before the row if it does not fit. */
-  columns(cols: Ln[][], widths: number[], gap: number) {
+  /**
+   * Columns of lines side by side; page break before the row if it does not fit, split over pages if it is taller
+   * than a page. With `pad`, each column is drawn as a card on a soft background.
+   */
+  columns(cols: Ln[][], widths: number[], gap: number, pad = 0) {
     const h = Math.max(0, ...cols.map(Layout.height));
     if (!h) return;
-    this.need(h);
-    let x = M.l;
-    cols.forEach((c, i) => { this.draw(c, x, this.y); x += widths[i] + gap; });
-    this.y += h;
+    // fits on a page: keep together; taller: start right here if a few lines fit, like note()
+    this.need(h + 2 * pad <= this.bottom - M.t ? h + 2 * pad : 2 * pad + 40);
+    const lh = (l: Ln) => l.lh + (l.top ?? 0);
+    for (let rest = cols; ;) {
+      const room = this.bottom - this.y - 2 * pad;
+      const fit = rest.map(c => { let k = 0, ch = 0; while (k < c.length && ch + lh(c[k]) <= room) ch += lh(c[k++]); return k; });
+      const sh = Math.max(...rest.map((c, i) => Layout.height(c.slice(0, fit[i]))));
+      let x = M.l;
+      rest.forEach((c, i) => {
+        if (pad && c.length) this.rect(x, this.y, widths[i], sh + 2 * pad, C.soft);
+        this.draw(c.slice(0, fit[i]), x + pad, this.y + pad);
+        x += widths[i] + gap;
+      });
+      rest = rest.map((c, i) => c.slice(fit[i]));
+      if (rest.every(c => !c.length)) { this.y += sh + 2 * pad; return; }
+      this.newPage();
+    }
   }
   /** Label/value grid (like the "facts" list on screen). */
   facts(pairs: [string, string][], cols = 3) {
@@ -253,7 +282,7 @@ export class Layout {
     this.totals(inv);
 
     this.payment(inv);
-    this.attachments(inv, !!opts.attachmentsEmbedded);
+    this.attachments(inv, opts.embedded ?? new Map());
     this.legal(inv);
 
     // Closing note
@@ -464,33 +493,29 @@ export class Layout {
     const spaced = filled.map(c => Layout.above(c, 0)); // no space above the first label
     for (let i = 0; i < spaced.length; i += 2) {
       const pair = spaced.slice(i, i + 2);
-      const h = Math.max(...pair.map(Layout.height)) + 2 * pad;
-      this.need(h);
-      pair.forEach((c, j) => {
-        const x = M.l + j * (w + gap);
-        this.rect(x, this.y, w, h, C.soft);
-        this.draw(c, x + pad, this.y + pad);
-      });
-      this.y += h + gap;
+      this.columns(pair, pair.map(() => w), gap, pad);
+      this.y += gap;
     }
     this.y -= gap;
   }
 
   // ---------- Attachments ----------
-  private attachments(inv: Element, embedded: boolean) {
+  private attachments(inv: Element, embedded: Map<number, string>) {
     const docs = kids(inv, "ADDITIONAL_SUPPORTING_DOCUMENTS");
     if (!docs.length) return;
     this.section(t.attachments);
     docs.forEach((d, i) => {
       const file = one(d, "Attached_document"), ext = val(d, "External_document_location");
       const ref = val(d, "Supporting_document_reference");
-      const name = file?.getAttribute("filename") || ref;
+      const name = embedded.get(i) || file?.getAttribute("filename") || ref; // name in the PDF if renamed on embedding
       const kb = file ? Math.max(1, Math.round((file.textContent ?? "").replace(/\s/g, "").length * 0.75 / 1024)) : 0;
+      // same check as the viewer: invalid or empty base64
+      const broken = !!file && !embedded.has(i) && (() => { try { return !fromBase64(file.textContent ?? "").length; } catch { return true; } })();
       const info = [val(d, "Supporting_document_description"), name !== ref ? ref : "",
-        file ? [file.getAttribute("mime_code"), `${num(String(kb))} KB`, embedded ? t.pdfEmbedded : ""].filter(Boolean).join(", ") : "", ext].filter(Boolean).join(" · ");
-      const lns = Layout.above([...this.lines(name || t.document, 1, 9, CW, C.ink, 12), ...this.lines(info, 0, 8.3, CW, C.muted, 11)], i ? 6 : 0);
-      this.need(Layout.height(lns));
-      this.y = this.draw(lns, M.l, this.y);
+        file ? [file.getAttribute("mime_code"), broken ? "" : `${num(String(kb))} KB`, embedded.has(i) ? t.pdfEmbedded : ""].filter(Boolean).join(", ") : "", ext].filter(Boolean).join(" · ");
+      const lns = Layout.above([...this.lines(name || t.document, 1, 9, CW, C.ink, 12), ...this.lines(info, 0, 8.3, CW, C.muted, 11),
+        ...(broken ? this.lines(t.broken, 1, 8.3, CW - 13, C.warn, 11).map((l, j) => ({ ...l, dx: 13, warn: !j })) : [])], i ? 6 : 0);
+      this.columns([lns], [CW], 0);
     });
   }
 

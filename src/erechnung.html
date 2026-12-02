@@ -73,6 +73,9 @@
   .drop small { display: block; margin-top: 1.5rem; color: var(--faint); }
   .notice { margin: 0 0 1rem; padding: .9rem 1rem; border-radius: 12px; background: var(--warn-soft); color: var(--ink); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); font-size: .92rem; }
   .chip.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+  .chip.warn.icon::before { content: ""; display: inline-block; width: 1.1em; height: 1.1em; margin-right: .35em; vertical-align: -.2em; background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2 1 21h22L12 2zm-1 7h2v6h-2zm0 8h2v2h-2z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2 1 21h22L12 2zm-1 7h2v6h-2zm0 8h2v2h-2z'/%3E%3C/svg%3E") center / contain no-repeat; }
   .hint { color: var(--muted); font-size: .9rem; margin: 0 0 .75rem; }
   .error { margin: 0 0 1rem; padding: .9rem 1rem; border-radius: 12px; background: var(--danger-soft); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent); }
 

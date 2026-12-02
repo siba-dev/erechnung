@@ -224,7 +224,7 @@ function attachments(inv: Element) {
         url && !IS_ARTIFACT && viewable && h("a", { class: "btn", href: url, target: "_blank", rel: "noopener" }, t.open),
         url && !IS_ARTIFACT && h("a", { class: "btn", href: url, download: name || t.attachmentName }, t.save),
         url && IS_ARTIFACT && h("small", null, t.embedded),
-        file && !url && h("small", null, t.broken),
+        file && !url && h("span", { class: "chip warn icon" }, t.broken),
         /^https?:\/\//i.test(ext) && h("a", { class: "btn", href: ext, target: "_blank", rel: "noopener noreferrer" }, "Link ↗")));
   });
 }
