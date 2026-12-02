@@ -71,7 +71,7 @@ npm run test:pdf   # PDF-Export für alle Testrechnungen (Struktur, Reproduzierb
 | `src/erechnung.html` | Seitengerüst und Gestaltung (CSS) |
 | `src/viewer.ts` | Dateiauswahl und Darstellung des Modells |
 | `src/format.ts` | Texte (Deutsch/Englisch) und Formatierung, gemeinsam für Ansicht und PDF |
-| `src/pdf/` | PDF-Export: `writer.ts` (PDF-Objekte, Schrift, Anhänge), `layout.ts` (A4-Satz), `zugferd.ts` (XMP-Metadaten), `fonts/` (erzeugt mit `scripts/make-fonts.py`) |
+| `src/pdf/` | PDF-Export: `writer.ts` (PDF-Objekte, Schrift, Anhänge), `layout.ts` (A4-Satz), `zugferd.ts` (XMP-Metadaten), `fonts/` (erzeugt mit `scripts/make-fonts.py` aus `scripts/fonts/`) |
 | `spec/` | Originalpakete der KoSIT: XSD, Prüfregeln, Darstellung, Testsuiten, Vorversion 4.0 |
 | `test/` | Vergleich mit den KoSIT-Stylesheets (laufen dort mit `@tradik/xslt3`, nur im Test) und Prüfung des PDF-Exports |
 

@@ -6,14 +6,16 @@ Windows-1252 character set (= PDF WinAnsiEncoding), drops hinting and layout tab
 and renames the family, as the OFL asks for modified versions ("Liberation" is a
 reserved font name). Writes base64 data and metrics as TypeScript.
 
-Usage: pip install fonttools && python3 scripts/make-fonts.py [path/to/LiberationSans-*.ttf]
+The unmodified source fonts (Liberation Sans 2.1.5) and their license are kept in scripts/fonts/.
+
+Usage: pip install fonttools && python3 scripts/make-fonts.py [folder with LiberationSans-*.ttf]
 """
 import base64, io, sys
 from pathlib import Path
 from fontTools.ttLib import TTFont
 from fontTools import subset
 
-SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/usr/share/fonts/truetype/liberation")
+SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent / "fonts"
 OUT = Path(__file__).resolve().parent.parent / "src" / "pdf" / "fonts"
 FAMILY = "ERechnungSans"
 
