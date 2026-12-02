@@ -14,6 +14,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      - run: npm run test:pdf
       - run: npm run build
       - run: gh release create "$GITHUB_REF_NAME" dist/erechnung.html --generate-notes
         env:

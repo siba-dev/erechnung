@@ -10,6 +10,7 @@
     "build": "vite build",
     "test": "node test/kosit-compare.ts",
     "test:fuzz": "node test/kosit-fuzz.ts",
+    "test:pdf": "node test/pdf.ts",
     "check": "tsc"
   },
   "devDependencies": {

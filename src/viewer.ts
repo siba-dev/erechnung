@@ -1,179 +1,36 @@
 // Viewer page: file selection and rendering of the XRechnung data model.
-// User-facing texts come in German and English (dictionaries `de` / `en` below); code and comments are English.
+// User-facing texts come in German and English (dictionaries `de` / `en` in format.ts); code and comments are English.
 import { toXr, SUPPORTED_VERSION, type Syntax } from "./xr/index.ts";
+import { de, en, t, setLang, CUR, setCurrency, kids, one, val, type MaybeElement,
+  money, num, pct, date, range, country, iban, unit, address } from "./format.ts";
 
 // KoSIT's field labels for "Alle Angaben" (data only); the newest package in spec/ wins
 const l10n = import.meta.glob<string>("../spec/*-visualization-*/xsl/l10n/{de,en}.xml", { query: "?raw", import: "default", eager: true });
 const labels = (lang: string): Record<string, string> => Object.fromEntries(
   [...new DOMParser().parseFromString(l10n[Object.keys(l10n).filter(k => k.endsWith(`/${lang}.xml`)).sort().at(-1)!], "application/xml").getElementsByTagName("entry")]
     .map(e => [e.getAttribute("key") ?? "", (e.textContent ?? "").replace(/\s+/g, " ").trim()]));
-const IS_ARTIFACT = window.top !== window.self; // embedded (Claude artifact): no printing, no downloads
+const IS_ARTIFACT = window.top !== window.self; // embedded (Claude artifact): no downloads
 
 const byId = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
-
-// ---------- Texts ----------
-const de = {
-  locale: "de-DE", lang: "de", other: "EN", otherTitle: "Switch to English",
-  theme: { light: "Helles Design", dark: "Dunkles Design" }, // label of the theme it switches to
-  print: "Drucken", openFile: "Datei öffnen", title: "E-Rechnung", appTitle: "XRechnung Viewer",
-  notXml: "Die Datei ist kein gültiges XML.",
-  unknownFormat: (root: string) => `Unbekanntes Format <${root}>. Unterstützt werden UBL-Invoice, UBL-CreditNote und UN/CEFACT CII.`,
-  copied: "Kopiert ✓", copyFailed: "Nicht möglich", copy: "Kopieren",
-  from: (d: string) => `ab ${d}`, until: (d: string) => `bis ${d}`,
-  allowance: "Nachlass", charge: "Zuschlag",
-  artNo: "Art.-Nr.", buyerArtNo: "Kunden-Art.-Nr.", gtin: "GTIN/ID", classification: "Klassifikation", origin: "Herkunft",
-  period: "Zeitraum", orderLine: "Bestellposition", object: "Objekt", accounting: "Kontierung",
-  pos: "Pos.", item: "Bezeichnung", qty: "Menge", unitPrice: "Einzelpreis", vat: "USt", amount: "Betrag",
-  per: (q: string) => `je ${q}`,
-  ofBase: (p: string, base: string) => `${p} von ${base}`, onBase: (base: string) => `auf ${base}`,
-  sumLines: "Summe Positionen", totalNet: "Gesamt netto", vatAccounting: "USt in Buchungswährung", totalGross: "Gesamt brutto",
-  paid: "Bereits gezahlt", rounding: "Rundung", due: "Zahlbetrag",
-  paymentMeans: "Zahlungsart", remittance: "Verwendungszweck", dueOn: "Fällig am", code: (c: string) => `Code ${c}`,
-  accountName: "Kontoinhaber", card: "Karte", cardHolder: "Karteninhaber", mandate: "Mandatsreferenz", creditorId: "Gläubiger-ID",
-  debited: "Belastetes Konto", payee: "Zahlungsempfänger", identifier: "Kennung", registration: "Registernummer",
-  thirdParty: "Zahlung durch Dritte", payment: "Zahlung",
-  document: "Dokument", broken: "Anlage beschädigt, kann nicht geöffnet werden", open: "Öffnen", save: "Speichern", attachmentName: "anlage", embedded: "Eingebettet · Download in der lokalen Version",
-  legal: "Steuer & Rechtliches", sellerVat: "USt-IdNr. Verkäufer", sellerTax: "Steuernummer Verkäufer", register: "Handelsregister",
-  sellerId: "Kennung Verkäufer", sellerAddr: "Elektr. Adresse Verkäufer", buyerVat: "USt-IdNr. Käufer", buyerId: "Kennung Käufer",
-  buyerReg: "Registernummer Käufer", buyerAddr: "Elektr. Adresse Käufer", taxRep: "Steuervertreter",
-  embeddedFile: (kb: number) => `[eingebettete Datei, ${kb} KB]`, scheme: (s: string) => `Schema ${s}`,
-  loading: (done: string, all: string) => `Positionen werden geladen … ${done} von ${all}`,
-  extra: "Weitere Angaben aus der Datei",
-  extraNewer: "Diese Angaben kann die eingebaute Darstellung noch keinem Feld zuordnen, meist neue Felder dieser Version.",
-  extraOther: "Angaben aus der Datei, die nicht zur Norm EN 16931 gehören und deshalb oben nicht vorkommen.",
-  showExtra: (n: number) => `${n} Angabe${n === 1 ? "" : "n"} anzeigen`,
-  newerHead: (v: string) => `${v} wird noch nicht vollständig dargestellt. `,
-  newerBody: (v: string) => `Dieser Viewer kennt bisher die Felder bis XRechnung ${v}. Angaben, die es dort schon gab, erscheinen wie gewohnt. `,
-  newerRest: "Alles andere aus der Datei steht unten unter „Weitere Angaben aus der Datei“.",
-  invoiceOfType: (t: string) => `Rechnung (Typ ${t})`, no: (n: string) => `Nr. ${n}`, preview: "Vorschau",
-  positions: (n: number) => `${n} Position${n === 1 ? "" : "en"}`, dueWhen: (d: string) => `fällig am ${d}`,
-  fromParty: "Von", toParty: "An", deliverTo: "Lieferung an", details: "Details",
-  issueDate: "Rechnungsdatum", servicePeriod: "Leistungszeitraum", deliveryDate: "Lieferdatum", taxPoint: "Steuerzeitpunkt",
-  buyerRef: "Käuferreferenz / Leitweg-ID", order: "Bestellnummer", salesOrder: "Auftragsnummer", project: "Projekt",
-  contract: "Vertrag", despatch: "Lieferschein", receiving: "Wareneingang", tender: "Vergabe / Los",
-  precedingRef: "Bezug auf Rechnung", dated: " vom ", lines: "Positionen", attachments: "Anlagen", notes: "Hinweise", all: "Alle Angaben (BT/BG)",
-  footnote: "Dargestellt aus den Rechnungsdaten. Keine Prüfung auf Gültigkeit (Schematron).",
-  emptyTitle: "E-Rechnung anzeigen", emptyText: "XRechnung hierher ziehen oder Datei auswählen.", choose: "Datei auswählen",
-  emptySmall: "UBL & UN/CEFACT CII · alles bleibt lokal in deinem Browser",
-  failed: (m: string) => `Konnte nicht angezeigt werden: ${m}`,
-  // Code lists -> display text
-  types: { 380: "Rechnung", 381: "Gutschrift", 384: "Korrekturrechnung", 389: "Gutschrift (Selbstfakturierung)", 326: "Teilrechnung",
-    386: "Vorauszahlungsrechnung", 261: "Selbstfakturierte Gutschrift", 262: "Gutschrift", 875: "Abschlagsrechnung (Bau)",
-    876: "Teilschlussrechnung (Bau)", 877: "Schlussrechnung (Bau)", 383: "Belastungsanzeige", 751: "Rechnungsinformation" } as Record<string, string>,
-  means: { 1: "Nicht festgelegt", 10: "Barzahlung", 20: "Scheck", 30: "Überweisung", 31: "Überweisung", 42: "Zahlung auf Bankkonto",
-    48: "Kartenzahlung", 49: "Lastschrift", 54: "Kreditkarte", 55: "Debitkarte", 57: "Dauerauftrag", 58: "SEPA-Überweisung",
-    59: "SEPA-Lastschrift", 68: "Online-Zahlungsdienst", 97: "Verrechnung", ZZZ: "Sonstige" } as Record<string, string>,
-  vatcat: { S: "", Z: "Nullsatz", E: "steuerbefreit", AE: "Reverse Charge", K: "innergem. Lieferung", G: "Ausfuhr", O: "nicht steuerbar", L: "IGIC", M: "IPSI" } as Record<string, string>,
-  units: { XPP: "Stk.", C62: "Stk.", H87: "Stk.", EA: "Stk.", DAY: "Tag(e)", HUR: "Std.", MIN: "Min.", WEE: "Woche(n)", MON: "Monat(e)",
-    ANN: "Jahr(e)", KGM: "kg", GRM: "g", TNE: "t", MTR: "m", KMT: "km", MTK: "m²", MTQ: "m³", LTR: "l", KWH: "kWh", KWT: "kW", MWH: "MWh",
-    LS: "pauschal", SET: "Set", PR: "Paar", P1: "%", E48: "Leistungseinheit", MTS: "m/s", MRW: "Meter-Woche", HWE: "Std.-Woche", MKW: "m³/Woche" } as Record<string, string>,
-  noteSubj: { AAI: "Allgemein", ADU: "Hinweis", AAB: "Zahlung", AAC: "Wichtig", SUR: "Anmerkung Lieferant", REG: "Regulatorisch",
-    ABL: "Rechtlich", TXD: "Steuer", CUS: "Zoll", PMT: "Zahlung", PMD: "Zahlung", AAK: "Preis", ACY: "Unternehmen" } as Record<string, string>,
-  groups: { PROCESS_CONTROL: "Prozesssteuerung", INVOICE_NOTE: "Bemerkung", PRECEDING_INVOICE_REFERENCE: "Vorausgegangene Rechnung",
-    SELLER: "Verkäufer", SELLER_POSTAL_ADDRESS: "Anschrift", SELLER_CONTACT: "Kontakt", BUYER: "Käufer", BUYER_POSTAL_ADDRESS: "Anschrift",
-    BUYER_CONTACT: "Kontakt", PAYEE: "Zahlungsempfänger", SELLER_TAX_REPRESENTATIVE_PARTY: "Steuervertreter",
-    SELLER_TAX_REPRESENTATIVE_POSTAL_ADDRESS: "Anschrift", DELIVERY_INFORMATION: "Lieferung", INVOICING_PERIOD: "Abrechnungszeitraum",
-    DELIVER_TO_ADDRESS: "Lieferanschrift", PAYMENT_INSTRUCTIONS: "Zahlungsinformationen", CREDIT_TRANSFER: "Überweisung",
-    PAYMENT_CARD_INFORMATION: "Karte", DIRECT_DEBIT: "Lastschrift", DOCUMENT_LEVEL_ALLOWANCES: "Nachlass", DOCUMENT_LEVEL_CHARGES: "Zuschlag",
-    DOCUMENT_TOTALS: "Gesamtbeträge", VAT_BREAKDOWN: "Umsatzsteuer", ADDITIONAL_SUPPORTING_DOCUMENTS: "Anlage", INVOICE_LINE: "Position",
-    SUB_INVOICE_LINE: "Unterposition", INVOICE_LINE_PERIOD: "Leistungszeitraum", INVOICE_LINE_ALLOWANCES: "Nachlass",
-    INVOICE_LINE_CHARGES: "Zuschlag", PRICE_DETAILS: "Preis", LINE_VAT_INFORMATION: "Umsatzsteuer", ITEM_INFORMATION: "Artikel",
-    ITEM_ATTRIBUTES: "Eigenschaft", THIRD_PARTY_PAYMENT: "Zahlung Dritter" } as Record<string, string>,
-};
-type Texts = typeof de;
-
-const en: Texts = {
-  locale: "en-GB", lang: "en", other: "DE", otherTitle: "Auf Deutsch umschalten",
-  theme: { light: "Light mode", dark: "Dark mode" },
-  print: "Print", openFile: "Open file", title: "E-Invoice", appTitle: "XRechnung Viewer",
-  notXml: "The file is not valid XML.",
-  unknownFormat: (root: string) => `Unknown format <${root}>. Supported are UBL Invoice, UBL CreditNote and UN/CEFACT CII.`,
-  copied: "Copied ✓", copyFailed: "Not possible", copy: "Copy",
-  from: (d: string) => `from ${d}`, until: (d: string) => `until ${d}`,
-  allowance: "Allowance", charge: "Charge",
-  artNo: "Item no.", buyerArtNo: "Buyer item no.", gtin: "GTIN/ID", classification: "Classification", origin: "Origin",
-  period: "Period", orderLine: "Order line", object: "Object", accounting: "Accounting ref.",
-  pos: "No.", item: "Description", qty: "Quantity", unitPrice: "Unit price", vat: "VAT", amount: "Amount",
-  per: (q: string) => `per ${q}`,
-  ofBase: (p: string, base: string) => `${p} of ${base}`, onBase: (base: string) => `on ${base}`,
-  sumLines: "Sum of lines", totalNet: "Total net", vatAccounting: "VAT in accounting currency", totalGross: "Total gross",
-  paid: "Already paid", rounding: "Rounding", due: "Amount due",
-  paymentMeans: "Payment method", remittance: "Payment reference", dueOn: "Due date", code: (c: string) => `Code ${c}`,
-  accountName: "Account holder", card: "Card", cardHolder: "Card holder", mandate: "Mandate reference", creditorId: "Creditor ID",
-  debited: "Debited account", payee: "Payee", identifier: "Identifier", registration: "Registration no.",
-  thirdParty: "Third-party payment", payment: "Payment",
-  document: "Document", broken: "Attachment damaged, cannot be opened", open: "Open", save: "Save", attachmentName: "attachment", embedded: "Embedded · download in the local version",
-  legal: "Tax & legal", sellerVat: "Seller VAT ID", sellerTax: "Seller tax no.", register: "Commercial register",
-  sellerId: "Seller identifier", sellerAddr: "Seller electronic address", buyerVat: "Buyer VAT ID", buyerId: "Buyer identifier",
-  buyerReg: "Buyer registration no.", buyerAddr: "Buyer electronic address", taxRep: "Tax representative",
-  embeddedFile: (kb: number) => `[embedded file, ${kb} KB]`, scheme: (s: string) => `Scheme ${s}`,
-  loading: (done: string, all: string) => `Loading lines … ${done} of ${all}`,
-  extra: "Further data from the file",
-  extraNewer: "The built-in view cannot map these values to a field yet, mostly new fields of this version.",
-  extraOther: "Data from the file that is not part of the EN 16931 standard and therefore not shown above.",
-  showExtra: (n: number) => `Show ${n} value${n === 1 ? "" : "s"}`,
-  newerHead: (v: string) => `${v} is not fully displayed yet. `,
-  newerBody: (v: string) => `This viewer knows the fields up to XRechnung ${v}. Values that existed there are shown as usual. `,
-  newerRest: "Everything else from the file is listed below under “Further data from the file”.",
-  invoiceOfType: (t: string) => `Invoice (type ${t})`, no: (n: string) => `No. ${n}`, preview: "Preview",
-  positions: (n: number) => `${n} line${n === 1 ? "" : "s"}`, dueWhen: (d: string) => `due ${d}`,
-  fromParty: "From", toParty: "To", deliverTo: "Deliver to", details: "Details",
-  issueDate: "Invoice date", servicePeriod: "Service period", deliveryDate: "Delivery date", taxPoint: "Tax point date",
-  buyerRef: "Buyer reference / Leitweg-ID", order: "Purchase order", salesOrder: "Sales order", project: "Project",
-  contract: "Contract", despatch: "Despatch advice", receiving: "Receiving advice", tender: "Tender / lot",
-  precedingRef: "Preceding invoice", dated: " of ", lines: "Lines", attachments: "Attachments", notes: "Notes", all: "All data (BT/BG)",
-  footnote: "Rendered from the invoice data. No validity check (Schematron).",
-  emptyTitle: "View e-invoice", emptyText: "Drop an XRechnung here or choose a file.", choose: "Choose file",
-  emptySmall: "UBL & UN/CEFACT CII · everything stays local in your browser",
-  failed: (m: string) => `Could not be displayed: ${m}`,
-  types: { 380: "Invoice", 381: "Credit note", 384: "Corrected invoice", 389: "Self-billed invoice", 326: "Partial invoice",
-    386: "Prepayment invoice", 261: "Self-billed credit note", 262: "Credit note", 875: "Partial construction invoice",
-    876: "Partial final construction invoice", 877: "Final construction invoice", 383: "Debit note", 751: "Invoice information" },
-  means: { 1: "Not defined", 10: "Cash", 20: "Cheque", 30: "Credit transfer", 31: "Credit transfer", 42: "Payment to bank account",
-    48: "Card payment", 49: "Direct debit", 54: "Credit card", 55: "Debit card", 57: "Standing order", 58: "SEPA credit transfer",
-    59: "SEPA direct debit", 68: "Online payment service", 97: "Clearing", ZZZ: "Other" },
-  vatcat: { S: "", Z: "zero rated", E: "exempt", AE: "reverse charge", K: "intra-EU supply", G: "export", O: "not subject to VAT", L: "IGIC", M: "IPSI" },
-  units: { XPP: "pcs", C62: "pcs", H87: "pcs", EA: "pcs", DAY: "day(s)", HUR: "h", MIN: "min", WEE: "week(s)", MON: "month(s)",
-    ANN: "year(s)", KGM: "kg", GRM: "g", TNE: "t", MTR: "m", KMT: "km", MTK: "m²", MTQ: "m³", LTR: "l", KWH: "kWh", KWT: "kW", MWH: "MWh",
-    LS: "lump sum", SET: "set", PR: "pair", P1: "%", E48: "service unit", MTS: "m/s", MRW: "metre-week", HWE: "hour-week", MKW: "m³/week" },
-  noteSubj: { AAI: "General", ADU: "Note", AAB: "Payment", AAC: "Important", SUR: "Supplier remark", REG: "Regulatory",
-    ABL: "Legal", TXD: "Tax", CUS: "Customs", PMT: "Payment", PMD: "Payment", AAK: "Price", ACY: "Company" },
-  groups: { PROCESS_CONTROL: "Process control", INVOICE_NOTE: "Note", PRECEDING_INVOICE_REFERENCE: "Preceding invoice",
-    SELLER: "Seller", SELLER_POSTAL_ADDRESS: "Address", SELLER_CONTACT: "Contact", BUYER: "Buyer", BUYER_POSTAL_ADDRESS: "Address",
-    BUYER_CONTACT: "Contact", PAYEE: "Payee", SELLER_TAX_REPRESENTATIVE_PARTY: "Tax representative",
-    SELLER_TAX_REPRESENTATIVE_POSTAL_ADDRESS: "Address", DELIVERY_INFORMATION: "Delivery", INVOICING_PERIOD: "Invoicing period",
-    DELIVER_TO_ADDRESS: "Delivery address", PAYMENT_INSTRUCTIONS: "Payment instructions", CREDIT_TRANSFER: "Credit transfer",
-    PAYMENT_CARD_INFORMATION: "Card", DIRECT_DEBIT: "Direct debit", DOCUMENT_LEVEL_ALLOWANCES: "Allowance", DOCUMENT_LEVEL_CHARGES: "Charge",
-    DOCUMENT_TOTALS: "Document totals", VAT_BREAKDOWN: "VAT breakdown", ADDITIONAL_SUPPORTING_DOCUMENTS: "Attachment", INVOICE_LINE: "Line",
-    SUB_INVOICE_LINE: "Sub-line", INVOICE_LINE_PERIOD: "Line period", INVOICE_LINE_ALLOWANCES: "Allowance",
-    INVOICE_LINE_CHARGES: "Charge", PRICE_DETAILS: "Price", LINE_VAT_INFORMATION: "VAT", ITEM_INFORMATION: "Item",
-    ITEM_ATTRIBUTES: "Attribute", THIRD_PARTY_PAYMENT: "Third-party payment" },
-};
 
 // Settings survive reloads where storage is allowed (file:// and sandboxed frames may refuse it)
 const stored = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const store = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* not persisted */ } };
 
-let t: Texts = (stored("lang") ?? navigator.language).startsWith("de") ? de : en;
+setLang(stored("lang") ?? navigator.language);
 let LABELS = labels(t.lang);
 
 // ---------- UBL/CII -> XRechnung data model (own parsers in src/xr, checked against the KoSIT stylesheets) ----------
-interface Model { inv: Element; syntax: Syntax; src: Document }
+interface Model { inv: Element; syntax: Syntax; src: Document; raw: Uint8Array<ArrayBuffer> }
 
-function toModel(xml: string): Model {
-  const src = new DOMParser().parseFromString(xml, "application/xml");
+function toModel(raw: Uint8Array<ArrayBuffer>): Model {
+  const src = new DOMParser().parseFromString(new TextDecoder().decode(raw), "application/xml");
   if (src.querySelector("parsererror")) throw new Error(t.notXml);
   const r = toXr(src);
   if (!r) throw new Error(t.unknownFormat(src.documentElement.nodeName));
-  return { inv: r.model.documentElement, syntax: r.syntax, src };
+  return { inv: r.model.documentElement, syntax: r.syntax, src, raw }; // raw: embedded byte for byte in the ZUGFeRD PDF
 }
 
-// ---------- Helpers ----------
-type MaybeElement = Element | null | undefined;
-const kids = (el: MaybeElement, name: string): Element[] => el ? [...el.children].filter(c => c.localName === name) : [];
-const one = (el: MaybeElement, path: string): Element | undefined =>
-  path.split("/").reduce<Element | undefined>((e, n) => e && kids(e, n)[0], el ?? undefined);
-const val = (el: MaybeElement, path: string): string => (one(el, path)?.textContent || "").trim();
 
 type Child = Node | string | null | undefined | false | Child[];
 type Attrs = Record<string, string | null | undefined | false | ((e: Event) => void)>;
@@ -191,33 +48,6 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs?: Attrs | null, 
   return el;
 }
 
-let CUR = "EUR";
-const formats = new Map<string, Intl.NumberFormat>(); // reuse number formats: creating them is expensive
-const format = (key: string, opts: Intl.NumberFormatOptions) =>
-  formats.get(t.locale + key) ?? formats.set(t.locale + key, new Intl.NumberFormat(t.locale, opts)).get(t.locale + key)!;
-function money(v: string, cur = CUR): string {
-  if (v === "") return "";
-  const n = Number(v), dec = Math.max(2, (v.split(".")[1] || "").length);
-  try { return format(`${cur} ${dec}`, { style: "currency", currency: cur, minimumFractionDigits: 2, maximumFractionDigits: dec }).format(n); }
-  catch { return num(v) + " " + cur; }
-}
-const num = (v: string) => v === "" ? "" : format("num", { maximumFractionDigits: 6 }).format(Number(v));
-const pct = (v: string) => v === "" ? "" : num(v) + " %";
-function date(v: string): string {
-  if (!v) return "";
-  if (v.includes(";")) return [...new Set(v.split(";").filter(Boolean))].map(date).join(", "); // CII may carry several BT-7/BT-9 values
-  const m = v.match(/^(\d{4})-?(\d{2})-?(\d{2})/);
-  return !m ? v : t === de ? `${m[3]}.${m[2]}.${m[1]}` : `${m[1]}-${m[2]}-${m[3]}`; // English: ISO, unambiguous
-}
-const range = (a: string, b: string) => a && b ? `${date(a)} – ${date(b)}` : a ? t.from(date(a)) : b ? t.until(date(b)) : "";
-const regionNames = new Map<string, Intl.DisplayNames | undefined>();
-const country = (c: string) => {
-  if (!regionNames.has(t.lang)) try { regionNames.set(t.lang, new Intl.DisplayNames([t.lang], { type: "region" })); } catch { regionNames.set(t.lang, undefined); }
-  try { return regionNames.get(t.lang)?.of(c) || c; } catch { return c; } // older browsers: show the code
-};
-const iban = (v: string) => /^[A-Z]{2}\d{2}[A-Z0-9]{8,}$/.test(v.replace(/\s/g, "")) ? v.replace(/\s/g, "").replace(/(.{4})/g, "$1 ").trim() : v;
-const unit = (c: string) => t.units[c] || c;
-
 async function copy(text: string, btn: HTMLElement) {
   try { await navigator.clipboard.writeText(text); btn.textContent = t.copied; }
   catch { btn.textContent = t.copyFailed; }
@@ -226,14 +56,6 @@ async function copy(text: string, btn: HTMLElement) {
 const copyBtn = (text: string) => h("button", { class: "copy", type: "button", onclick: e => copy(text, e.currentTarget as HTMLElement) }, t.copy);
 
 // ---------- Building blocks ----------
-function address(el: MaybeElement, p: string): string[] {
-  if (!el) return [];
-  const city = [val(el, p + "post_code"), val(el, p + "city")].filter(Boolean).join(" ");
-  const cc = val(el, p + "country_code");
-  return [val(el, p + "address_line_1"), val(el, p + "address_line_2"), val(el, p + "address_line_3"), city,
-    val(el, p + "country_subdivision"), cc && cc !== "DE" ? country(cc) : ""].filter(Boolean);
-}
-
 function party(role: string, name: string, sub: string, lines: string[], contact: string[]) {
   if (!name && !lines.length) return null;
   const contacts = contact.filter(Boolean);
@@ -460,7 +282,7 @@ function unmapped(src: Document, inv: Element, alsoShown: string[]): [string, st
 }
 
 // Insert invoice lines in steps: the first ones immediately, the rest in batches, so large invoices
-// appear quickly and the page stays responsive. Printing is enabled once all lines are there.
+// appear quickly and the page stays responsive.
 const FIRST_LINES = 200, BATCH_LINES = 1000;
 function linesTable(lines: Element[]): Child {
   const tbody = h("tbody", null, lines.slice(0, FIRST_LINES).flatMap(l => lineRows(l)));
@@ -470,16 +292,14 @@ function linesTable(lines: Element[]): Child {
     tbody));
   if (lines.length <= FIRST_LINES) return table;
   const progress = h("p", { class: "hint", role: "status" });
-  const print = byId<HTMLButtonElement>("print");
   let done = FIRST_LINES;
   const report = () => { progress.textContent = t.loading(num(String(done)), num(String(lines.length))); };
   const step = () => {
     if (!tbody.isConnected) return; // another file was opened meanwhile
     tbody.append(...lines.slice(done, done += BATCH_LINES).flatMap(l => lineRows(l)));
-    if (done < lines.length) { report(); setTimeout(step); } else { progress.remove(); print.disabled = false; }
+    if (done < lines.length) { report(); setTimeout(step); } else progress.remove();
   };
   report();
-  print.disabled = true;
   setTimeout(step);
   return [table, progress];
 }
@@ -502,7 +322,7 @@ function extraSection(src: Document, inv: Element, alsoShown: string[], newer: b
 
 // ---------- Invoice ----------
 function render({ inv, syntax, src }: Model) {
-  CUR = val(inv, "Invoice_currency_code") || "EUR";
+  setCurrency(val(inv, "Invoice_currency_code") || "EUR");
   const s = one(inv, "SELLER"), b = one(inv, "BUYER"), del = one(inv, "DELIVERY_INFORMATION");
   const tot = one(inv, "DOCUMENT_TOTALS");
   const type = val(inv, "Invoice_type_code");
@@ -574,7 +394,7 @@ function render({ inv, syntax, src }: Model) {
 }
 
 // ---------- App ----------
-const main = byId<HTMLElement>("main"), input = byId<HTMLInputElement>("file"), print = byId<HTMLButtonElement>("print");
+const main = byId<HTMLElement>("main"), input = byId<HTMLInputElement>("file");
 const langBtn = byId<HTMLButtonElement>("lang"), themeBtn = byId<HTMLButtonElement>("theme");
 let current: Model | null = null; // kept to re-render after a language switch
 
@@ -600,31 +420,94 @@ let loading = 0;
 async function show(file: File) {
   const id = ++loading;
   byId("fname").textContent = file.name;
-  print.disabled = false; // in case a previous file was still loading
   try {
-    const text = await file.text();
+    const raw = new Uint8Array(await file.arrayBuffer());
     if (id !== loading) return; // a newer file was opened while this one was being read
-    current = toModel(text);
+    current = toModel(raw);
     showModel(current);
-    print.hidden = IS_ARTIFACT;
+    pdfWrap.hidden = IS_ARTIFACT;
+    applyPdfTexts();
     window.scrollTo(0, 0);
   } catch (e) {
     if (id !== loading) return;
     console.error(e);
     current = null;
-    print.hidden = true;
+    pdfWrap.hidden = true;
     empty(t.failed(e instanceof Error ? e.message : String(e)));
   }
 }
 
 function applyLang() {
   document.documentElement.lang = t.lang;
-  print.title = t.print; print.setAttribute("aria-label", t.print);
+  applyPdfTexts();
   byId("open").title = t.openFile; byId("open").setAttribute("aria-label", t.openFile);
   byId("lang-code").textContent = t.other; langBtn.title = t.otherTitle; langBtn.lang = t.other.toLowerCase();
   applyTheme();
   if (current) showModel(current); else { document.title = t.appTitle; if (!main.querySelector(".error")) empty(); }
 }
+
+// ---------- PDF export (code in src/pdf, loaded on first use) ----------
+// Not offered in the Claude artifact: downloads are blocked there.
+const pdfWrap = byId<HTMLElement>("pdf-wrap"), pdfBtn = byId<HTMLButtonElement>("pdf"), pdfMenu = byId<HTMLElement>("pdf-menu");
+const pdfItems = { visual: byId<HTMLButtonElement>("pdf-visual"), zugferd: byId<HTMLButtonElement>("pdf-zugferd") };
+let pdfBusy = false;
+
+function applyPdfTexts() {
+  pdfBtn.title = t.pdfTitle; pdfBtn.setAttribute("aria-label", pdfBusy ? t.pdfBusy : t.pdfTitle);
+  byId("pdf-label").textContent = pdfBusy ? t.pdfBusy : t.pdf;
+  const set = (b: HTMLButtonElement, title: string, hint: string) => { b.querySelector("b")!.textContent = title; b.querySelector("small")!.textContent = hint; };
+  const cii = current?.syntax === "CII";
+  set(pdfItems.visual, t.pdfVisual, t.pdfVisualHint);
+  set(pdfItems.zugferd, t.pdfZugferd, cii ? t.pdfZugferdHint : t.pdfZugferdUbl);
+  pdfItems.zugferd.disabled = !cii; // ZUGFeRD carries CII; UBL would need a conversion
+}
+
+function menu(open: boolean) {
+  pdfMenu.hidden = !open;
+  pdfBtn.setAttribute("aria-expanded", String(open));
+  if (open) pdfMenu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+}
+pdfBtn.onclick = () => menu(pdfMenu.hidden !== false);
+addEventListener("click", e => { if (!pdfMenu.hidden && !pdfWrap.contains(e.target as Node)) menu(false); });
+pdfWrap.addEventListener("keydown", e => {
+  if (pdfMenu.hidden) return;
+  if (e.key === "Escape") { menu(false); pdfBtn.focus(); return; }
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  e.preventDefault();
+  const items = [...pdfMenu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+  const i = items.indexOf(document.activeElement as HTMLButtonElement);
+  items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+});
+
+/** Message above the invoice (yellow notice or red error); replaced by the next export. */
+function pdfMessage(kind: "notice" | "error", text: string) {
+  main.querySelector(".pdf-msg")?.remove();
+  main.prepend(h("div", { class: `${kind} pdf-msg`, role: kind === "error" ? "alert" : "status" }, text));
+}
+
+async function exportPdf(mode: "visual" | "zugferd") {
+  menu(false);
+  const model = current;
+  if (!model || pdfBusy) return;
+  pdfBusy = true; pdfBtn.disabled = true; pdfBtn.setAttribute("aria-busy", "true"); applyPdfTexts();
+  main.querySelector(".pdf-msg")?.remove();
+  try {
+    const { createPdf } = await import("./pdf/index.ts");
+    const res = await createPdf(model, mode, model.raw);
+    const url = URL.createObjectURL(new Blob([res.pdf], { type: "application/pdf" }));
+    const a = h("a", { href: url, download: res.fileName, hidden: "" });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    if (res.missing.length) pdfMessage("notice", t.pdfMissing(res.missing.join(" ")));
+  } catch (e) {
+    console.error(e);
+    pdfMessage("error", t.pdfFailed(e instanceof Error ? e.message : String(e)));
+  } finally {
+    pdfBusy = false; pdfBtn.disabled = false; pdfBtn.removeAttribute("aria-busy"); applyPdfTexts();
+  }
+}
+pdfItems.visual.onclick = () => exportPdf("visual");
+pdfItems.zugferd.onclick = () => exportPdf("zugferd");
 
 // Theme: follows the system until the user picks one; data-theme is what the CSS overrides key on
 const prefersDark = matchMedia("(prefers-color-scheme: dark)");
@@ -640,9 +523,8 @@ function applyTheme() {
 
 themeBtn.onclick = () => { document.documentElement.dataset.theme = isDark() ? "light" : "dark"; store("theme", document.documentElement.dataset.theme); applyTheme(); };
 prefersDark.onchange = applyTheme;
-langBtn.onclick = () => { t = t === de ? en : de; LABELS = labels(t.lang); store("lang", t.lang); applyLang(); };
+langBtn.onclick = () => { setLang(t === de ? en.lang : de.lang); LABELS = labels(t.lang); store("lang", t.lang); applyLang(); };
 byId("open").onclick = () => input.click();
-print.onclick = () => window.print();
 input.onchange = () => { if (input.files?.[0]) show(input.files[0]); input.value = ""; };
 addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("over"); });
 addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("over"); });
