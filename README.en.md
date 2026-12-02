@@ -35,7 +35,7 @@ PDFs with embedded XML are not opened directly; the XML file has to be extracted
 
 ## Development
 
-Requirement: Node.js 24 (e.g. via [mise](https://mise.jdx.dev/), see `mise.toml`).
+Requirement: Node.js 26 (e.g. via [mise](https://mise.jdx.dev/), see `mise.toml`).
 
 ```sh
 npm install

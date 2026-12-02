@@ -35,7 +35,7 @@ mit eingebetteter XML werden nicht direkt geöffnet; die XML-Datei muss vorher a
 
 ## Entwicklung
 
-Voraussetzung: Node.js 24 (z. B. über [mise](https://mise.jdx.dev/), siehe `mise.toml`).
+Voraussetzung: Node.js 26 (z. B. über [mise](https://mise.jdx.dev/), siehe `mise.toml`).
 
 ```sh
 npm install
