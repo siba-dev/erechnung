@@ -110,9 +110,7 @@
   .strike { text-decoration: line-through; color: var(--faint); font-size: .85em; display: block; }
   .per { color: var(--faint); font-size: .8rem; display: block; }
 
-  .totals-row { display: flex; gap: 2rem; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; }
-  .totals-row .notes { flex: 1 1 280px; }
-  .totals { flex: 0 1 380px; margin-left: auto; width: 100%; }
+  .totals { max-width: 380px; margin-left: auto; }
   .totals .row { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; }
   .totals .row span:first-child { color: var(--muted); }
   .totals .row > span:last-child { white-space: nowrap; }
@@ -169,11 +167,22 @@
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   @media print {
+    /* always print the light palette; :root:root:is(…) matches every root with higher specificity (0,3,0) than the dark-mode rules */
+    :root:root:is([data-theme], :not([data-theme])) {
+      --bg: #fff; --paper: #fff; --ink: #131a19; --muted: #5f6d6a; --faint: #95a29f;
+      --line: #dfe6e4; --soft: #f5f8f7; --accent: #0f766e; --on-accent: #fff; --accent-soft: #e3f2ef; --warn: #b54708; --warn-soft: #fef6e7;
+      --danger: #b42318; --danger-soft: #fef3f2;
+      color-scheme: light;
+    }
     body { background: #fff; }
     .bar, .noprint, .copy, .att .acts { display: none !important; }
-    main { padding: 0; max-width: none; }
-    .paper { box-shadow: none; border: 0; }
+    main { padding: 0; max-width: none; } /* page margins, header and footer: browser defaults */
+    .paper { box-shadow: none; border: 0; overflow: visible; }
+    .table-wrap { overflow: visible; margin: 0; padding: 0; } /* clipping/scroll containers do not break across pages in every browser */
     .sec { break-inside: avoid; }
+    .sec:has(.lines) { break-inside: auto; } /* long tables flow across pages, only single lines stay together */
+    .lines tr { break-inside: avoid; }
+    .sec > h3 { break-after: avoid; } /* a heading never ends a page alone */
   }
 </style>
 </head>

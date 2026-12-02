@@ -51,7 +51,7 @@ const de = {
   issueDate: "Rechnungsdatum", servicePeriod: "Leistungszeitraum", deliveryDate: "Lieferdatum", taxPoint: "Steuerzeitpunkt",
   buyerRef: "Käuferreferenz / Leitweg-ID", order: "Bestellnummer", salesOrder: "Auftragsnummer", project: "Projekt",
   contract: "Vertrag", despatch: "Lieferschein", receiving: "Wareneingang", tender: "Vergabe / Los",
-  precedingRef: "Bezug auf Rechnung", dated: " vom ", lines: "Positionen", attachments: "Anlagen", all: "Alle Angaben (BT/BG)",
+  precedingRef: "Bezug auf Rechnung", dated: " vom ", lines: "Positionen", attachments: "Anlagen", notes: "Hinweise", all: "Alle Angaben (BT/BG)",
   footnote: "Dargestellt aus den Rechnungsdaten. Keine Prüfung auf Gültigkeit (Schematron).",
   emptyTitle: "E-Rechnung anzeigen", emptyText: "XRechnung hierher ziehen oder Datei auswählen.", choose: "Datei auswählen",
   emptySmall: "UBL & UN/CEFACT CII · alles bleibt lokal in deinem Browser",
@@ -121,7 +121,7 @@ const en: Texts = {
   issueDate: "Invoice date", servicePeriod: "Service period", deliveryDate: "Delivery date", taxPoint: "Tax point date",
   buyerRef: "Buyer reference / Leitweg-ID", order: "Purchase order", salesOrder: "Sales order", project: "Project",
   contract: "Contract", despatch: "Despatch advice", receiving: "Receiving advice", tender: "Tender / lot",
-  precedingRef: "Preceding invoice", dated: " of ", lines: "Lines", attachments: "Attachments", all: "All data (BT/BG)",
+  precedingRef: "Preceding invoice", dated: " of ", lines: "Lines", attachments: "Attachments", notes: "Notes", all: "All data (BT/BG)",
   footnote: "Rendered from the invoice data. No validity check (Schematron).",
   emptyTitle: "View e-invoice", emptyText: "Drop an XRechnung here or choose a file.", choose: "Choose file",
   emptySmall: "UBL & UN/CEFACT CII · everything stays local in your browser",
@@ -559,13 +559,14 @@ function render({ inv, syntax, src }: Model) {
         ...kids(inv, "PRECEDING_INVOICE_REFERENCE").map((p): [string, string] =>
           [t.precedingRef, [val(p, "Preceding_Invoice_reference"), date(val(p, "Preceding_Invoice_issue_date"))].filter(Boolean).join(t.dated)]),
       ])),
+      sec(t.notes, notes(inv)),
       sec(t.lines, linesTable(lines)),
-      sec(null, h("div", { class: "totals-row" }, h("div", { class: "notes" }, notes(inv)), totals(inv))),
+      sec(null, totals(inv)),
       payment(inv),
       sec(t.attachments, attachments(inv)),
       legal(inv),
       extraSection(src, inv, buyerRefs, newer),
-      sec(null, h("details", { class: "all", ontoggle: e => { // built on first open: large invoices have very many fields
+      h("section", { class: "sec noprint" }, h("details", { class: "all", ontoggle: e => { // built on first open: large invoices have very many fields
         const d = e.currentTarget as HTMLDetailsElement;
         if (d.open && !d.querySelector(".tree")) d.append(h("div", { class: "tree" }, tree(inv)));
       } }, h("summary", null, t.all)))),
