@@ -32,7 +32,7 @@ const de = {
   accountName: "Kontoinhaber", card: "Karte", cardHolder: "Karteninhaber", mandate: "Mandatsreferenz", creditorId: "Gläubiger-ID",
   debited: "Belastetes Konto", payee: "Zahlungsempfänger", identifier: "Kennung", registration: "Registernummer",
   thirdParty: "Zahlung durch Dritte", payment: "Zahlung",
-  document: "Dokument", open: "Öffnen", save: "Speichern", attachmentName: "anlage", embedded: "Eingebettet · Download in der lokalen Version",
+  document: "Dokument", broken: "Anlage beschädigt, kann nicht geöffnet werden", open: "Öffnen", save: "Speichern", attachmentName: "anlage", embedded: "Eingebettet · Download in der lokalen Version",
   legal: "Steuer & Rechtliches", sellerVat: "USt-IdNr. Verkäufer", sellerTax: "Steuernummer Verkäufer", register: "Handelsregister",
   sellerId: "Kennung Verkäufer", sellerAddr: "Elektr. Adresse Verkäufer", buyerVat: "USt-IdNr. Käufer", buyerId: "Kennung Käufer",
   buyerReg: "Registernummer Käufer", buyerAddr: "Elektr. Adresse Käufer", taxRep: "Steuervertreter",
@@ -102,7 +102,7 @@ const en: Texts = {
   accountName: "Account holder", card: "Card", cardHolder: "Card holder", mandate: "Mandate reference", creditorId: "Creditor ID",
   debited: "Debited account", payee: "Payee", identifier: "Identifier", registration: "Registration no.",
   thirdParty: "Third-party payment", payment: "Payment",
-  document: "Document", open: "Open", save: "Save", attachmentName: "attachment", embedded: "Embedded · download in the local version",
+  document: "Document", broken: "Attachment damaged, cannot be opened", open: "Open", save: "Save", attachmentName: "attachment", embedded: "Embedded · download in the local version",
   legal: "Tax & legal", sellerVat: "Seller VAT ID", sellerTax: "Seller tax no.", register: "Commercial register",
   sellerId: "Seller identifier", sellerAddr: "Seller electronic address", buyerVat: "Buyer VAT ID", buyerId: "Buyer identifier",
   buyerReg: "Buyer registration no.", buyerAddr: "Buyer electronic address", taxRep: "Tax representative",
@@ -205,6 +205,7 @@ const num = (v: string) => v === "" ? "" : format("num", { maximumFractionDigits
 const pct = (v: string) => v === "" ? "" : num(v) + " %";
 function date(v: string): string {
   if (!v) return "";
+  if (v.includes(";")) return [...new Set(v.split(";").filter(Boolean))].map(date).join(", "); // CII may carry several BT-7/BT-9 values
   const m = v.match(/^(\d{4})-?(\d{2})-?(\d{2})/);
   return !m ? v : t === de ? `${m[3]}.${m[2]}.${m[1]}` : `${m[1]}-${m[2]}-${m[3]}`; // English: ISO, unambiguous
 }
@@ -330,28 +331,32 @@ function totals(inv: Element) {
 }
 
 function payment(inv: Element) {
-  const pi = one(inv, "PAYMENT_INSTRUCTIONS");
   const kv = (k: string, v: string, copyable = false, mono = false, spaces = true): Child[] => v ? [h("div", { class: "k" }, k),
     h("div", { class: "v" }, h("span", { class: mono ? "mono" : null }, v), copyable && copyBtn(v.replace(/\s/g, spaces ? " " : "")))] : [];
   const cards: HTMLElement[] = [];
-  if (pi) {
+  const instructions = kids(inv, "PAYMENT_INSTRUCTIONS");
+  const isDebit = (pi: Element) => /^(49|59)$/.test(val(pi, "Payment_means_type_code"));
+  // KoSIT's CII mapping attaches BG-19 to every payment means; show it only with direct debit, unless there is none
+  const anyDebit = instructions.some(isDebit);
+  instructions.forEach((pi, i) => { // one card per payment means (BG-16) with all its details
     const code = val(pi, "Payment_means_type_code");
     cards.push(h("div", { class: "card" },
       kv(t.paymentMeans, [t.means[code] || t.code(code), val(pi, "Payment_means_text")].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(" · ")),
-      kv(t.remittance, val(pi, "Remittance_information"), true),
-      kv(t.dueOn, date(val(inv, "Payment_due_date")))));
-    for (const ct of kids(pi, "CREDIT_TRANSFER")) cards.push(h("div", { class: "card" },
-      kv(t.accountName, val(ct, "Payment_account_name")),
-      kv("IBAN", iban(val(ct, "Payment_account_identifier")), true, true, false),
-      kv("BIC", val(ct, "Payment_service_provider_identifier"), false, true)));
-    const card = one(pi, "PAYMENT_CARD_INFORMATION");
-    if (card) cards.push(h("div", { class: "card" }, kv(t.card, "•••• " + val(card, "Payment_card_primary_account_number").slice(-4)),
-      kv(t.cardHolder, val(card, "Payment_card_holder_name"))));
-    const dd = one(pi, "DIRECT_DEBIT");
-    if (dd) cards.push(h("div", { class: "card" }, kv(t.mandate, val(dd, "Mandate_reference_identifier"), true, true),
-      kv(t.creditorId, val(dd, "Bank_assigned_creditor_identifier"), false, true),
-      kv(t.debited, iban(val(dd, "Debited_account_identifier")), false, true)));
-  }
+      kids(pi, "CREDIT_TRANSFER").map(ct => [
+        kv(t.accountName, val(ct, "Payment_account_name")),
+        kv("IBAN", iban(val(ct, "Payment_account_identifier")), true, true, false),
+        kv("BIC", val(ct, "Payment_service_provider_identifier"), false, true)]),
+      kids(pi, "PAYMENT_CARD_INFORMATION").map(card => {
+        const pan = val(card, "Payment_card_primary_account_number");
+        return [kv(t.card, pan && "•••• " + pan.slice(-4)), kv(t.cardHolder, val(card, "Payment_card_holder_name"))];
+      }),
+      (isDebit(pi) || !anyDebit) && kids(pi, "DIRECT_DEBIT").map(dd => [
+        kv(t.mandate, val(dd, "Mandate_reference_identifier"), true, true),
+        kv(t.creditorId, val(dd, "Bank_assigned_creditor_identifier"), false, true),
+        kv(t.debited, iban(val(dd, "Debited_account_identifier")), false, true)]),
+      kids(pi, "Remittance_information").map(r => kv(t.remittance, (r.textContent ?? "").trim(), true)),
+      i === 0 && kv(t.dueOn, date(val(inv, "Payment_due_date")))));
+  });
   const payee = one(inv, "PAYEE");
   if (payee) cards.push(h("div", { class: "card" }, kv(t.payee, val(payee, "Payee_name")), kv(t.identifier, val(payee, "Payee_identifier")),
     kv(t.registration, val(payee, "Payee_legal_registration_identifier"))));
@@ -379,13 +384,15 @@ function attachments(inv: Element) {
     const ref = val(d, "Supporting_document_reference");
     const name = file?.getAttribute("filename") || ref;
     const mime = file?.getAttribute("mime_code") || "";
-    let url: string | null = null;
-    if (file) {
-      const bin = Uint8Array.from(atob((file.textContent ?? "").replace(/\s/g, "")), c => c.charCodeAt(0));
-      url = URL.createObjectURL(new Blob([bin], { type: mime || "application/octet-stream" }));
-      blobUrls.push(url);
-    }
     const viewable = /^(application\/pdf|image\/(png|jpeg|gif))$/.test(mime);
+    let url: string | null = null;
+    if (file) try {
+      const bin = Uint8Array.from(atob((file.textContent ?? "").replace(/\s/g, "")), c => c.charCodeAt(0));
+      if (!bin.length) throw new Error("empty attachment");
+      // only whitelisted types keep their MIME type: a text/html blob opened in a tab would run on the viewer's origin
+      url = URL.createObjectURL(new Blob([bin], { type: viewable ? mime : "application/octet-stream" }));
+      blobUrls.push(url);
+    } catch { /* invalid base64: list the attachment without actions instead of failing the whole invoice */ }
     const label = (name.split(".").pop() || "DOC").slice(0, 4).toUpperCase();
     return h("div", { class: "att" },
       h("div", { class: "ico" }, file ? label : "REF"),
@@ -395,6 +402,7 @@ function attachments(inv: Element) {
         url && !IS_ARTIFACT && viewable && h("a", { class: "btn", href: url, target: "_blank", rel: "noopener" }, t.open),
         url && !IS_ARTIFACT && h("a", { class: "btn", href: url, download: name || t.attachmentName }, t.save),
         url && IS_ARTIFACT && h("small", null, t.embedded),
+        file && !url && h("small", null, t.broken),
         /^https?:\/\//i.test(ext) && h("a", { class: "btn", href: ext, target: "_blank", rel: "noopener noreferrer" }, "Link ↗")));
   });
 }
@@ -587,15 +595,20 @@ function showModel(model: Model) {
   document.title = `${val(model.inv, "Invoice_number")} · ${t.title}`;
 }
 
+let loading = 0;
 async function show(file: File) {
+  const id = ++loading;
   byId("fname").textContent = file.name;
   print.disabled = false; // in case a previous file was still loading
   try {
-    current = toModel(await file.text());
+    const text = await file.text();
+    if (id !== loading) return; // a newer file was opened while this one was being read
+    current = toModel(text);
     showModel(current);
     print.hidden = IS_ARTIFACT;
     window.scrollTo(0, 0);
   } catch (e) {
+    if (id !== loading) return;
     console.error(e);
     current = null;
     print.hidden = true;
